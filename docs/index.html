@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polar H10 ECG</title>
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    color-scheme: light dark;
+    --surface: #ffffff;
+    --ink: #191919;
+    --ink-2: #666666;
+    --grid-minor: #f3f3f3;
+    --grid-major: #dcdcdc;
+    --trace: #257de0;
+    --error: #b32626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #191919;
+      --ink: #efefef;
+      --ink-2: #9c9c9c;
+      --grid-minor: #222222;
+      --grid-major: #3a3a3a;
+      --trace: #338ced;
+      --error: #ff8585;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100dvh; display: flex; flex-direction: column;
+    background: var(--surface); color: var(--ink); font: 16px system-ui, sans-serif;
+  }
+  header, footer { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  header { justify-content: space-between; }
+  #bpm { font-size: 40px; font-weight: 600; line-height: 1; }
+  .unit, #messages, #scale { color: var(--ink-2); font-size: 14px; }
+  #messages { text-align: right; }
+  #messages .error { color: var(--error); }
+  canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
+  #scale { padding: 4px 16px 0; text-align: right; }
+  button {
+    font: inherit; min-height: 44px; padding: 0 18px; border-radius: 8px;
+    border: 1px solid var(--grid-major); background: transparent; color: inherit;
+  }
+  button:disabled { opacity: .45; }
+  #show-recordings { margin-left: auto; }
+  dialog {
+    width: min(560px, 100vw - 24px); max-height: calc(100dvh - 48px); padding: 0; border-radius: 12px;
+    border: 1px solid var(--grid-major); background: var(--surface); color: inherit;
+  }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  .bar {
+    position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--grid-major);
+  }
+  h2 { margin: 0; font-size: 18px; }
+  #rows { list-style: none; margin: 0; padding: 0 16px; }
+  #rows li { padding: 14px 0; border-bottom: 1px solid var(--grid-major); }
+  #rows li:last-child { border: 0; }
+  .details, #empty { color: var(--ink-2); font-size: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .actions button { padding: 0 12px; font-size: 14px; }
+  #empty, #recordings-message:not(:empty) { margin: 0; padding: 16px; }
+  #recordings-message { color: var(--error); }
+</style>
+</head>
+<body>
+<header>
+  <div><span id="bpm">--</span> <span class="unit">bpm</span></div>
+  <div id="messages">
+    <div id="status" role="status">Not connected</div>
+    <div id="log" role="status"></div>
+  </div>
+</header>
+<canvas id="chart" role="img" aria-label="Live ECG trace in millivolts"></canvas>
+<div id="scale"></div>
+<footer>
+  <button id="connect">Connect</button>
+  <button id="pause" disabled>Pause</button>
+  <button id="show-recordings">Recordings</button>
+</footer>
+<dialog id="recordings" aria-labelledby="recordings-title">
+  <div class="bar">
+    <h2 id="recordings-title">Recordings</h2>
+    <button id="close-recordings">Close</button>
+  </div>
+  <div id="recordings-message" role="alert"></div>
+  <p id="empty">No recordings yet. Connect a sensor to start one.</p>
+  <ul id="rows"></ul>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
