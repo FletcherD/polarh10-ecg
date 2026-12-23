@@ -2,7 +2,7 @@
 
 Shows and records the live ECG of a Polar H10 chest strap in the browser.
 
-**Open the app: https://fletcherd.github.io/polarh10-ecg/**
+**Open the app: https://fletcher.cool/polarh10-ecg/**
 
 It needs a browser with Web Bluetooth, such as Chrome on Android. Safari and Firefox don't support it.
 

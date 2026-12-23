@@ -2,7 +2,7 @@
 
 Static web app that shows and records the live ECG of a Polar H10 chest strap with Web Bluetooth. Usage and the CSV format are in `README.md`.
 
-Published by GitHub Pages from `docs/` on `main`: https://fletcherd.github.io/polarh10-ecg/. Pushing deploys it. No build step or dependencies.
+Published by GitHub Pages from `docs/` on `main`: https://fletcher.cool/polarh10-ecg/. Pushing deploys it. No build step or dependencies.
 
 ## Structure
 - `docs/polar.js`: `PolarH10` (EventTarget: `ecg`, `heartrate`, `error`, `disconnect`; methods `choose()`, `start()`, `stop()`), frame parsers, and `SampleClock`, which converts sensor time to unix time.
