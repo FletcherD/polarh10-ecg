@@ -1,38 +1,33 @@
 import { now } from './time.js';
 
-// Frames hold about 0.56 s of samples, so drawing this far behind the newest one keeps scrolling smooth.
-const DELAY = 0.8;
-const MAX_GAP = 0.05;
-// Movement can saturate the sensor near 20 mV; such artifacts run off the chart instead of flattening the ECG.
-const MAX_MV = 3;
-const MIN_SPAN = 0.5;
-const MAX_SPAN = 600;
 const DRAG_THRESHOLD = 8;
 const AXIS_HEIGHT = 22;
-const GRID_STEPS = [[0.04, 0.2], [0.2, 1], [1, 5], [5, 30], [30, 120]]; // minor, major seconds
-const LABEL_STEPS = [0.2, 0.5, 1, 2, 5, 10, 30, 60, 120, 300];
+const LABEL_STEPS = [0.2, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400];
 
 /**
- * Scrolling ECG trace. Pinch changes the time scale; dragging scrolls through the session and leaves live view.
+ * Scrolling plot of one value over time, set up by a view from views.js. Pinch changes the time scale; dragging scrolls through the session and leaves live view.
  * Dispatches 'view' when `live` or `grid` changes.
  */
-export class EcgChart extends EventTarget {
+export class TimeChart extends EventTarget {
   #canvas;
+  #view;
   #count = 0;
   #times = new Float64Array(1 << 16);
-  #mv = new Float32Array(1 << 16);
+  #values = new Float32Array(1 << 16);
   #lag = null; // seconds between a sample being taken and arriving
   #live = true;
   #right = now();
   #span = null; // seconds across the chart
-  #range = [-0.5, 1.5];
+  #range;
   #grid = '';
   #dirty = true;
   #pointers = new Map(); // id -> x
   #dragging = false;
 
-  constructor(canvas) {
+  constructor(canvas, view) {
     super();
+    this.#view = view;
+    this.#range = view.initialRange;
     this.#canvas = canvas;
     canvas.addEventListener('pointerdown', e => this.#down(e));
     canvas.addEventListener('pointermove', e => this.#move(e));
@@ -52,7 +47,7 @@ export class EcgChart extends EventTarget {
     this.dispatchEvent(new Event('view'));
   }
 
-  /** Time between grid lines, as text. */
+  /** Size of a large grid square, as text. */
   get grid() { return this.#grid; }
 
   /** Call when a new stream starts, so its arrival delay is measured afresh. */
@@ -61,20 +56,20 @@ export class EcgChart extends EventTarget {
     this.live = true;
   }
 
-  push({ times, samples }) {
+  push(times, values) {
     const lag = now() - times.at(-1);
     this.#lag ??= lag;
     // Track the arrival times slowly so jitter doesn't make the scroll speed wobble.
     this.#lag += 0.05 * (lag - this.#lag);
 
-    if (this.#count + samples.length > this.#times.length) {
+    if (this.#count + values.length > this.#times.length) {
       const grow = (old, Type) => { const next = new Type(old.length * 2); next.set(old); return next; };
       this.#times = grow(this.#times, Float64Array);
-      this.#mv = grow(this.#mv, Float32Array);
+      this.#values = grow(this.#values, Float32Array);
     }
-    samples.forEach((uv, i) => {
+    values.forEach((value, i) => {
       this.#times[this.#count] = times[i];
-      this.#mv[this.#count++] = uv / 1000;
+      this.#values[this.#count++] = value;
     });
   }
 
@@ -104,7 +99,7 @@ export class EcgChart extends EventTarget {
       const fromRight = x => 1 - (x - left) / width;
       const anchor = this.#right - fromRight((a + b) / 2) * this.#span;
       const ratio = Math.max(20, Math.abs(a - b)) / Math.max(20, Math.abs(c - d));
-      this.#span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, this.#span * ratio));
+      this.#span = Math.min(this.#view.maxSpan, Math.max(this.#view.minSpan, this.#span * ratio));
       if (!this.#live) this.#right = anchor + fromRight((c + d) / 2) * this.#span;
     }
     this.#pointers.set(event.pointerId, event.clientX);
@@ -133,7 +128,8 @@ export class EcgChart extends EventTarget {
   }
 
   #draw() {
-    if (this.#live && this.#lag !== null) this.#right = now() - this.#lag - DELAY;
+    if (!this.#canvas.clientWidth) return; // its tab is hidden
+    if (this.#live && this.#lag !== null) this.#right = now() - this.#lag - this.#view.delay;
     else if (!this.#dirty) return;
     this.#dirty = false;
 
@@ -148,7 +144,7 @@ export class EcgChart extends EventTarget {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    this.#span ??= Math.min(6, Math.max(3, w / 130));
+    this.#span ??= this.#view.span(w);
     const right = this.#right;
     const left = right - this.#span;
     const first = Math.max(0, this.#indexAt(left) - 1);
@@ -158,7 +154,7 @@ export class EcgChart extends EventTarget {
     const plot = h - AXIS_HEIGHT;
     const [low, high] = this.#range;
     const x = t => (t - left) / this.#span * w;
-    const y = mv => (high - mv) / (high - low) * plot;
+    const y = value => (high - value) / (high - low) * plot;
     const css = getComputedStyle(canvas);
     const color = name => css.getPropertyValue(name);
 
@@ -179,20 +175,22 @@ export class EcgChart extends EventTarget {
     const each = (step, from, to, visit) => {
       for (let i = Math.ceil(from / step); i * step <= to; i++) visit(i * step);
     };
-    const lines = (style, timeStep, mvStep) => {
+    const lines = (style, timeStep, valueStep) => {
       ctx.strokeStyle = color(style);
       ctx.beginPath();
       each(timeStep, left, right, t => { ctx.moveTo(x(t), 0); ctx.lineTo(x(t), plot); });
-      each(mvStep, low, high, mv => { ctx.moveTo(0, y(mv)); ctx.lineTo(w, y(mv)); });
+      each(valueStep, low, high, value => { ctx.moveTo(0, y(value)); ctx.lineTo(w, y(value)); });
       ctx.stroke();
     };
     const pixels = w / this.#span;
-    const [minor, major] = GRID_STEPS.find(([step]) => step * pixels >= 4) ?? GRID_STEPS.at(-1);
+    const { timeGrid, valueGrid, unit, digits } = this.#view;
+    const [minor, major] = timeGrid.find(([step]) => step * pixels >= 4) ?? timeGrid.at(-1);
     ctx.lineWidth = 1;
-    lines('--grid-minor', minor, 0.1);
-    lines('--grid-major', major, 0.5);
+    lines('--grid-minor', minor, valueGrid[0]);
+    lines('--grid-major', major, valueGrid[1]);
 
-    const grid = major < 60 ? `${major} s` : `${major / 60} min`;
+    const time = major < 60 ? `${major} s` : major < 3600 ? `${major / 60} min` : `${major / 3600} h`;
+    const grid = `${time} × ${valueGrid[1]} ${unit}`;
     if (grid !== this.#grid) {
       this.#grid = grid;
       this.dispatchEvent(new Event('view'));
@@ -200,13 +198,13 @@ export class EcgChart extends EventTarget {
 
     ctx.font = '12px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    each(0.5, low, high, mv => {
-      if (y(mv) < 9 || y(mv) > plot - 9) return;
-      const text = `${mv.toFixed(1)} mV`;
+    each(valueGrid[1], low, high, value => {
+      if (y(value) < 9 || y(value) > plot - 9) return;
+      const text = `${value.toFixed(digits)} ${unit}`;
       ctx.fillStyle = color('--surface');
-      ctx.fillRect(4, y(mv) - 9, ctx.measureText(text).width + 8, 18);
+      ctx.fillRect(4, y(value) - 9, ctx.measureText(text).width + 8, 18);
       ctx.fillStyle = color('--ink-2');
-      ctx.fillText(text, 8, y(mv));
+      ctx.fillText(text, 8, y(value));
     });
 
     if (!this.#count) return;
@@ -221,28 +219,29 @@ export class EcgChart extends EventTarget {
     ctx.textAlign = 'start';
   }
 
-  /** Draws the lowest and highest sample of each pixel column, so zooming out never hides a heartbeat. */
+  /** Draws the lowest and highest sample of each pixel column, so zooming out never hides a spike. */
   #drawTrace(ctx, first, end, secondsPerPixel, x, y) {
     const times = this.#times;
-    const mv = this.#mv;
+    const values = this.#values;
+    const { maxGap } = this.#view;
     ctx.beginPath();
     let i = first;
     while (i < end) {
       const column = Math.floor(times[i] / secondsPerPixel);
-      const broken = i === first || times[i] - times[i - 1] > MAX_GAP;
+      const broken = i === first || times[i] - times[i - 1] > maxGap;
       let min = i;
       let max = i;
       let j = i + 1;
-      while (j < end && Math.floor(times[j] / secondsPerPixel) === column && times[j] - times[j - 1] <= MAX_GAP) {
-        if (mv[j] < mv[min]) min = j;
-        if (mv[j] > mv[max]) max = j;
+      while (j < end && Math.floor(times[j] / secondsPerPixel) === column && times[j] - times[j - 1] <= maxGap) {
+        if (values[j] < values[min]) min = j;
+        if (values[j] > values[max]) max = j;
         j++;
       }
       const a = Math.min(min, max);
       const b = Math.max(min, max);
-      if (broken) ctx.moveTo(x(times[a]), y(mv[a]));
-      else ctx.lineTo(x(times[a]), y(mv[a]));
-      if (b !== a) ctx.lineTo(x(times[b]), y(mv[b]));
+      if (broken) ctx.moveTo(x(times[a]), y(values[a]));
+      else ctx.lineTo(x(times[a]), y(values[a]));
+      if (b !== a) ctx.lineTo(x(times[b]), y(values[b]));
       i = j;
     }
     ctx.stroke();
@@ -253,15 +252,12 @@ export class EcgChart extends EventTarget {
     let min = Infinity;
     let max = -Infinity;
     for (let i = first; i < end; i++) {
-      min = Math.min(min, this.#mv[i]);
-      max = Math.max(max, this.#mv[i]);
+      min = Math.min(min, this.#values[i]);
+      max = Math.max(max, this.#values[i]);
     }
-    const target = [
-      Math.max(-MAX_MV, Math.min(-0.5, Math.floor((min - 0.1) * 2) / 2)),
-      Math.min(MAX_MV, Math.max(1, Math.ceil((max + 0.1) * 2) / 2)),
-    ];
+    const target = this.#view.range(min, max);
     this.#range = this.#range.map((v, i) => {
-      if (Math.abs(target[i] - v) < 0.002) return target[i];
+      if (Math.abs(target[i] - v) < this.#view.settled) return target[i];
       this.#dirty = true;
       return v + (target[i] - v) * 0.1;
     });

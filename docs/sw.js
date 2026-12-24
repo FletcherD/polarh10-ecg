@@ -1,6 +1,6 @@
 // Serves the app from a local copy so it opens offline. Each visit refreshes the copy for the next one.
 const CACHE = 'polarh10-ecg';
-const FILES = ['./', 'app.js', 'chart.js', 'polar.js', 'recorder.js', 'recordings.js', 'store.js', 'time.js',
+const FILES = ['./', 'app.js', 'polar.js', 'recorder.js', 'recordings.js', 'store.js', 'time-chart.js', 'time.js', 'views.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 // addAll stores all files or none, so versions are never mixed.

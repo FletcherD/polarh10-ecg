@@ -46,6 +46,12 @@
     border: 1px solid var(--grid-major); background: transparent; color: inherit;
   }
   button:disabled { opacity: .45; }
+  canvas[hidden] { display: none; }
+  [role=tablist] { display: flex; border-bottom: 1px solid var(--grid-major); }
+  [role=tab] { flex: 1; border: 0; border-radius: 0; color: var(--ink-2); border-bottom: 3px solid transparent; }
+  [role=tab][aria-selected=true] { color: var(--ink); font-weight: 600; border-bottom-color: var(--trace); }
+  footer { flex-wrap: wrap; gap: 8px; }
+  footer button { padding: 0 14px; }
   #show-recordings { margin-left: auto; }
   dialog {
     width: min(560px, 100vw - 24px); max-height: calc(100dvh - 48px); padding: 0; border-radius: 12px;
@@ -61,7 +67,7 @@
   #rows li { padding: 14px 0; border-bottom: 1px solid var(--grid-major); }
   #rows li:last-child { border: 0; }
   .details, #empty { color: var(--ink-2); font-size: 14px; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
   .actions button { padding: 0 12px; font-size: 14px; }
   #empty, #recordings-message:not(:empty) { margin: 0; padding: 16px; }
   #recordings-message { color: var(--error); }
@@ -69,13 +75,21 @@
 </head>
 <body>
 <header>
-  <div><span id="bpm">--</span> <span class="unit">bpm</span></div>
+  <div>
+    <div><span id="bpm">--</span> <span class="unit">bpm</span></div>
+    <div class="unit">Peak to peak: <span id="rr">--</span> ms</div>
+  </div>
   <div id="messages">
     <div id="status" role="status">Not connected</div>
     <div id="log" role="status"></div>
   </div>
 </header>
-<canvas id="chart" role="img" aria-label="Live ECG trace in millivolts"></canvas>
+<div role="tablist" aria-label="Chart">
+  <button role="tab" id="ecg-tab" aria-controls="ecg-chart" aria-selected="true">ECG</button>
+  <button role="tab" id="bpm-tab" aria-controls="bpm-chart" aria-selected="false">BPM</button>
+</div>
+<canvas id="ecg-chart" role="img" aria-label="Live ECG trace in millivolts"></canvas>
+<canvas id="bpm-chart" role="img" aria-label="Heart rate over time in beats per minute" hidden></canvas>
 <div id="scale"></div>
 <footer>
   <button id="connect">Connect</button>

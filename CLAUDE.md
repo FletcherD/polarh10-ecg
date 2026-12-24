@@ -6,9 +6,10 @@ Published by GitHub Pages from `docs/` on `main`: https://fletcher.cool/polarh10
 
 ## Structure
 - `docs/polar.js`: `PolarH10` (EventTarget: `ecg`, `heartrate`, `error`, `disconnect`; methods `choose()`, `start()`, `stop()`), frame parsers, and `SampleClock`, which converts sensor time to unix time.
-- `docs/chart.js`: `EcgChart` canvas; `push({times, samples})`, `restart()`, `live`, `grid`, `view` event. Keeps every sample since page load. Pinch sets the time scale (0.5 s to 10 min across), drag scrolls and leaves live view. Live view runs 0.8 s behind to hide the frame-sized arrival steps. Missing frames appear as breaks. The vertical scale adapts up to ±3 mV; larger artifacts are clipped.
+- `docs/time-chart.js`: `TimeChart` canvas, used for both tabs; `push(times, values)`, `restart()`, `live`, `grid`, `view` event. Keeps every value since page load. Pinch sets the time scale, drag scrolls and leaves live view. Missing data appears as breaks.
+- `docs/views.js`: per-chart settings (`ECG_VIEW`, `BPM_VIEW`): time spans, grids, vertical range, live delay. The ECG range adapts up to ±3 mV; larger artifacts are clipped.
 - `docs/recorder.js`: `Recorder` saves the current session about once a second.
-- `docs/store.js`: IndexedDB storage; `append()`, `list()`, `csvFile()`, `remove()`.
+- `docs/store.js`: IndexedDB storage; `append()`, `list()`, `csvFile()`, `remove()`. The peak-to-peak CSV is derived from the stored heart rate rows on export.
 - `docs/recordings.js`: Recordings dialog.
 - `docs/sw.js`: service worker for offline use.
 - `docs/app.js`: UI wiring, screen wake lock.

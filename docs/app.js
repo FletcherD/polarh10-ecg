@@ -1,10 +1,15 @@
 import { PolarH10 } from './polar.js';
-import { EcgChart } from './chart.js';
 import { Recorder } from './recorder.js';
 import { showRecordings } from './recordings.js';
+import { TimeChart } from './time-chart.js';
+import { BPM_VIEW, ECG_VIEW } from './views.js';
 
 const $ = id => document.getElementById(id);
-const chart = new EcgChart($('chart'));
+const charts = {
+  ecg: new TimeChart($('ecg-chart'), ECG_VIEW),
+  bpm: new TimeChart($('bpm-chart'), BPM_VIEW),
+};
+let chart = charts.ecg; // the one on screen
 let sensor = null;
 let recorder = null;
 let streaming = false;
@@ -28,7 +33,16 @@ function recorderStatus(error) {
 
 function showView() {
   $('pause').textContent = chart.live ? 'Pause' : 'Live';
-  $('scale').textContent = `Grid: ${chart.grid} × 0.5 mV`;
+  $('scale').textContent = `Grid: ${chart.grid}`;
+}
+
+function showTab(name) {
+  chart = charts[name];
+  for (const key of Object.keys(charts)) {
+    $(`${key}-chart`).hidden = key !== name;
+    $(`${key}-tab`).setAttribute('aria-selected', key === name);
+  }
+  showView();
 }
 
 async function keepAwake() {
@@ -39,12 +53,13 @@ function onDisconnect() {
   if (streaming) status('Sensor disconnected', true);
   streaming = false;
   sensor = null;
-  chart.live = false;
+  for (const each of Object.values(charts)) each.live = false;
   recorder?.close();
   recorder = null;
   wakeLock?.release();
   wakeLock = null;
   $('bpm').textContent = '--';
+  $('rr').textContent = '--';
   $('connect').textContent = 'Connect';
   $('connect').disabled = false;
   $('pause').disabled = true;
@@ -53,13 +68,16 @@ function onDisconnect() {
 async function connect() {
   const h10 = new PolarH10();
   h10.addEventListener('ecg', e => {
-    chart.push(e.detail);
+    const { times, samples } = e.detail;
+    charts.ecg.push(times, samples.map(uv => uv / 1000));
     recorder.ecg(e.detail);
   });
   h10.addEventListener('heartrate', ({ detail }) => {
-    const { bpm, contact } = detail;
+    const { time, bpm, rr, contact } = detail;
     recorder.heartRate(detail);
+    if (bpm) charts.bpm.push([time], [bpm]); // 0 means no reading
     $('bpm').textContent = bpm || '--';
+    if (rr.length) $('rr').textContent = Math.round(rr.at(-1));
     if (streaming) status(contact === false ? 'No skin contact' : `${name} live`, contact === false);
   });
   h10.addEventListener('error', e => fail(e.detail));
@@ -68,7 +86,7 @@ async function connect() {
   const name = await h10.choose();
   await navigator.storage.persist(); // asks Chrome not to clear recordings when storage runs low
   sensor = h10;
-  chart.restart();
+  for (const each of Object.values(charts)) each.restart();
   recorder = new Recorder(recorderStatus);
   status(`Connecting to ${name}…`);
   try {
@@ -105,7 +123,10 @@ $('connect').addEventListener('click', async () => {
   }
 });
 $('pause').addEventListener('click', () => { chart.live = !chart.live; });
-chart.addEventListener('view', showView);
+for (const [name, each] of Object.entries(charts)) {
+  each.addEventListener('view', () => { if (each === chart) showView(); });
+  $(`${name}-tab`).addEventListener('click', () => showTab(name));
+}
 $('show-recordings').addEventListener('click', () => showRecordings(recorder?.id).catch(fail));
 document.addEventListener('visibilitychange', () => keepAwake().catch(fail));
 

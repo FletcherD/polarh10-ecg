@@ -13,7 +13,7 @@ function download(file) {
 }
 
 async function share(id) {
-  const files = [await csvFile(id, 'ecg'), await csvFile(id, 'hr')];
+  const files = await Promise.all(['ecg', 'hr', 'rr'].map(kind => csvFile(id, kind)));
   try {
     await navigator.share({ files });
   } catch (error) {
@@ -55,13 +55,17 @@ function row(session, activeId) {
   const size = `${(session.bytes / 1e6).toFixed(1)} MB`;
   details.textContent = `${duration(session.end - session.start)}, ${size}${active ? ', recording now' : ''}`;
 
+  const save = document.createElement('div');
+  save.className = 'actions';
+  save.append(
+    'Save',
+    button('ECG', async () => download(await csvFile(session.id, 'ecg'))),
+    button('Heart rate', async () => download(await csvFile(session.id, 'hr'))),
+    button('Peak to peak', async () => download(await csvFile(session.id, 'rr'))),
+  );
   const actions = document.createElement('div');
   actions.className = 'actions';
-  actions.append(
-    button('Save ECG', async () => download(await csvFile(session.id, 'ecg'))),
-    button('Save HR', async () => download(await csvFile(session.id, 'hr'))),
-    button('Share', () => share(session.id)),
-  );
+  actions.append(button('Share all', () => share(session.id)));
   if (!active) {
     actions.append(button('Delete', async () => {
       if (!confirm(`Delete the recording from ${when}?`)) return;
@@ -71,7 +75,7 @@ function row(session, activeId) {
   }
 
   const item = document.createElement('li');
-  item.append(title, details, actions);
+  item.append(title, details, save, actions);
   return item;
 }
 
